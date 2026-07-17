@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cozylife Device CLI Binary"
+  short_description: "Query and control Cozylife devices with the configured CLI binary"
+  default_prompt: "Use $cozylife-device-cli-binary to resolve the configured CLI binary, then initialize, query, or control Cozylife devices."

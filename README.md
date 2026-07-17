@@ -2,7 +2,7 @@
 
 [中文说明](./README.zh-CN.md)
 
-This directory contains the compiled CLI binaries.
+This directory contains the compiled CLI binaries. Use the binary for your OS and architecture directly from this directory.
 
 ## File Names
 
@@ -24,6 +24,26 @@ Examples:
 
 Choose the binary that matches your OS and CPU architecture. The examples below use `amd64`.
 
+## Before You Start
+
+How to get `CL_AUTH_CODE`:
+
+- Open the CozyLife App
+- Go to account information
+- Copy `Identity Verification Code`
+- This code is valid for 12 hours
+
+Common environment variables:
+
+- `CL_AUTH_CODE` for `init`
+- `CL_OUTPUT` for `text` or `json`
+- `CL_LOCALE` for `en` or `zh`
+- `CL_HTTP_TIMEOUT_SECONDS`
+- `CL_DEFAULT_PLATFORM`
+- `CL_DEFAULT_VERSION`
+- `CL_MCP_LISTEN` for `mcp serve`
+- `CL_MCP_AUTH_TOKEN` for `mcp serve`
+
 ## Linux
 
 Run from inside `dist/`:
@@ -32,13 +52,6 @@ Run from inside `dist/`:
 ./linux-amd64_cli version
 ./linux-amd64_cli doctor
 ```
-
-How to get `CL_AUTH_CODE`:
-
-- Open the CozyLife App
-- Go to account information
-- Copy `Identity Verification Code`
-- This code is valid for 12 hours
 
 Set environment variables:
 
@@ -60,8 +73,11 @@ Common commands:
 ./linux-amd64_cli device ls
 ./linux-amd64_cli device get 685771977cb94c4e4093
 ./linux-amd64_cli device set 685771977cb94c4e4093 '{"1":1}'
+./linux-amd64_cli device set-alias 685771977cb94c4e4093 switch_on_all
 ./linux-amd64_cli device log 685771977cb94c4e4093 --dpid 1 --dpid 2
 ./linux-amd64_cli doctor --output json
+./linux-amd64_cli mcp serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
+./linux-amd64_cli mcp localnet serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
 ```
 
 Default config path:
@@ -80,13 +96,6 @@ Run from inside `dist/`:
 ```
 
 If you use Apple Silicon, replace it with `./darwin-arm64_cli`.
-
-How to get `CL_AUTH_CODE`:
-
-- Open the CozyLife App
-- Go to account information
-- Copy `Identity Verification Code`
-- This code is valid for 12 hours
 
 Set environment variables:
 
@@ -107,7 +116,9 @@ Common commands:
 ```bash
 ./darwin-amd64_cli device ls
 ./darwin-amd64_cli device get 685771977cb94c4e4093
+./darwin-amd64_cli device set-alias 685771977cb94c4e4093 switch_on_all
 ./darwin-amd64_cli doctor
+./darwin-amd64_cli mcp serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
 ```
 
 Default config path:
@@ -126,13 +137,6 @@ PowerShell:
 .\windows-amd64_cli.exe version
 .\windows-amd64_cli.exe doctor
 ```
-
-How to get `CL_AUTH_CODE`:
-
-- Open the CozyLife App
-- Go to account information
-- Copy `Identity Verification Code`
-- This code is valid for 12 hours
 
 Set environment variables in PowerShell:
 
@@ -161,7 +165,9 @@ Common commands:
 ```powershell
 .\windows-amd64_cli.exe device ls
 .\windows-amd64_cli.exe device get 685771977cb94c4e4093
+.\windows-amd64_cli.exe device set-alias 685771977cb94c4e4093 switch_on_all
 .\windows-amd64_cli.exe doctor --output json
+.\windows-amd64_cli.exe mcp serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
 ```
 
 Default config path:
@@ -170,11 +176,24 @@ Default config path:
 %AppData%\cli\config.json
 ```
 
-## Common Environment Variables
+## Command Summary
 
-- `CL_AUTH_CODE`
-- `CL_OUTPUT`
-- `CL_HTTP_TIMEOUT_SECONDS`
-- `CL_DEFAULT_PLATFORM`
-- `CL_DEFAULT_VERSION`
-- `CL_LOCALE`
+Top-level commands:
+
+- `init`
+- `doctor`
+- `version`
+- `device ls`
+- `device get <device-id>`
+- `device set <device-id> <json-payload>`
+- `device set-alias <device-id> <alias-key>`
+- `device log <device-id> --dpid <id>`
+- `mcp serve`
+- `mcp localnet serve`
+
+Useful global flags:
+
+- `--config <path>`
+- `--debug info|debug|trace`
+- `--output text|json`
+- `--verbose`
