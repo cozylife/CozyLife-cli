@@ -83,7 +83,7 @@ Common commands:
 Default config path:
 
 ```text
-${XDG_CONFIG_HOME:-~/.config}/cli/config.json
+~/.config/cli/config.json
 ```
 
 ## macOS
@@ -124,7 +124,7 @@ Common commands:
 Default config path:
 
 ```text
-~/Library/Application Support/cli/config.json
+~/.config/cli/config.json
 ```
 
 ## Windows
@@ -173,7 +173,7 @@ Common commands:
 Default config path:
 
 ```text
-%AppData%\cli\config.json
+~/.config/cli/config.json
 ```
 
 ## Command Summary

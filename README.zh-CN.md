@@ -83,7 +83,7 @@ export CL_LOCALE=zh
 默认配置路径：
 
 ```text
-${XDG_CONFIG_HOME:-~/.config}/cli/config.json
+~/.config/cli/config.json
 ```
 
 ## macOS
@@ -124,7 +124,7 @@ export CL_LOCALE=zh
 默认配置路径：
 
 ```text
-~/Library/Application Support/cli/config.json
+~/.config/cli/config.json
 ```
 
 ## Windows
@@ -173,7 +173,7 @@ set CL_LOCALE=zh
 默认配置路径：
 
 ```text
-%AppData%\cli\config.json
+~/.config/cli/config.json
 ```
 
 ## 命令速览
