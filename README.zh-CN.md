@@ -1,182 +1,267 @@
-# CLI 二进制说明
+# CozyLife Command Line Interface 使用说明
 
-[English README](./README.md)
+[English](./README.md)
 
-该目录存放编译后的 CLI 二进制文件。按操作系统和 CPU 架构选择对应产物后，可直接在该目录下运行。
+本仓库提供编译好的 CozyLife Command Line Interface（命令行工具），支持 Linux、macOS 和 Windows。下载适合系统的文件后即可运行，无需安装 Go 或编译源码。
 
 [接入前准备](#接入智能体和-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
 
-## 文件命名
+## 项目功能
 
-产物统一使用以下格式：
+- 用 CozyLife 应用的身份验证码换取账号 token（访问凭据），保存到本地配置。
+- 列出账号下的设备和设备组，查询设备信息、当前状态及属性历史记录。
+- 使用 JavaScript Object Notation（数据交换格式）对象或预定义操作别名控制设备。
+- 使用 `doctor` 检查配置和云端连通性，使用 `version` 查看构建信息。
+- 用文本查看结果，或通过结构化输出供脚本处理。
+- 按需启动 Model Context Protocol（模型上下文协议）服务，供兼容客户端调用。`localnet` 模式还支持局域网设备发现和状态更新。
 
-```text
-<goos>-<goarch>_<binary>
-<goos>-<goarch>_<binary>.exe
-```
+`device` 命令通过 CozyLife 云端服务运行，需要先保存账号凭据。需要局域网发现时，运行 `mcp localnet serve`。服务运行期间，单独执行的 `device` 命令仍然使用云端。
 
-示例：
+## 选择可执行文件
 
-- `linux-amd64_cli`
-- `linux-arm64_cli`
-- `darwin-amd64_cli`
-- `darwin-arm64_cli`
-- `windows-amd64_cli.exe`
-- `windows-arm64_cli.exe`
+在可执行文件所在目录运行命令：源码仓库中是 `dist/`，当前发布仓库中是仓库根目录。
 
-请根据操作系统和 CPU 架构选择对应的二进制。下面示例默认使用 `amd64`。
+- Linux，x86-64：`linux-amd64_cli`
+- Linux，ARM64：`linux-arm64_cli`
+- Linux，32 位 x86：`linux-386_cli`
+- Linux，32 位 ARM：`linux-arm_cli`
+- macOS，Intel：`darwin-amd64_cli`
+- macOS，Apple Silicon：`darwin-arm64_cli`
+- Windows，x86-64：`windows-amd64_cli.exe`
+- Windows，ARM64：`windows-arm64_cli.exe`
+- Windows，32 位 x86：`windows-386_cli.exe`
 
-## 开始前
+按操作系统和处理器架构选择文件。文件名采用 `<goos>-<goarch>_cli`，Windows 文件带有 `.exe` 后缀。
 
-获取 `CL_AUTH_CODE` 的方式：
+## 使用脚本安装
 
-- 打开 CozyLife App
-- 进入账号信息页面
-- 复制“身份验证码”
-- 该身份验证码 12 小时内有效
+### 一行命令下载并安装
 
-常用环境变量：
+先安装 Git，在尚无 `CozyLife-cli` 文件夹的目录中执行。命令会下载发布仓库，再运行对应系统的安装脚本。
 
-- `CL_AUTH_CODE`，供 `init` 使用
-- `CL_OUTPUT`，可选 `text` 或 `json`
-- `CL_LOCALE`，可选 `zh` 或 `en`
-- `CL_HTTP_TIMEOUT_SECONDS`
-- `CL_DEFAULT_PLATFORM`
-- `CL_DEFAULT_VERSION`
-- `CL_MCP_LISTEN`，供 `mcp serve` 使用
-- `CL_MCP_AUTH_TOKEN`，供 `mcp serve` 使用
+**发布前提：**需要先将 `install.sh` 和 `install.ps1` 发布到本仓库的 `main` 分支，下面的在线命令才能使用。本次更新文档时，两个脚本仍为本地新增文件，下载地址均返回 `404`；发布前请使用下方的本地安装命令和本地文件。
 
-## Linux
-
-进入 `dist/` 目录后运行：
+Linux 和 macOS 使用 Bash：
 
 ```bash
+git clone --depth 1 https://github.com/cozylife/CozyLife-cli.git CozyLife-cli && bash ./CozyLife-cli/install.sh
+```
+
+Windows 使用 Windows PowerShell 5.1 或 PowerShell 7：
+
+```powershell
+git clone --depth 1 https://github.com/cozylife/CozyLife-cli.git CozyLife-cli; if ($LASTEXITCODE -eq 0) { powershell -NoProfile -ExecutionPolicy Bypass -File .\CozyLife-cli\install.ps1 }
+```
+
+安装完成后，按脚本输出将安装目录加入 `PATH`。账号初始化步骤见下文。
+
+### 已下载文件的一行安装命令
+
+将 [install.sh](./install.sh)（Linux/macOS）或 [install.ps1](./install.ps1)（Windows）与对应系统的可执行文件下载到同一目录，也可以克隆整个仓库。脚本自动选择随附的程序，执行 `version` 验证成功后再替换旧安装。脚本不下载文件、不初始化账号、不启动服务，也不修改 `PATH` 或 Shell（命令解释器）的启动配置。
+
+Linux 和 macOS 使用 Bash：
+
+```bash
+bash ./install.sh && export PATH="$HOME/.local/bin:$PATH" && cozylife version
+```
+
+默认安装到 `~/.local/bin/cozylife`。要让新终端也能使用该命令，将脚本输出的 `export PATH=...` 加入 `~/.bashrc`（Bash）、`~/.bash_profile`（以登录模式启动的 Bash）或 `~/.zshrc`（Zsh）。自定义目录用 `bash ./install.sh --install-dir "$HOME/tools/cozylife/bin"`，并将该目录加入 `PATH`。安装到用户目录时无需使用 `sudo`。
+
+Windows 使用 Windows PowerShell 5.1 或 PowerShell 7：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1; if ($LASTEXITCODE -eq 0) { $env:Path = "$env:LOCALAPPDATA\CozyLife\bin;$env:Path"; cozylife version }
+```
+
+默认安装到 `%LOCALAPPDATA%\CozyLife\bin\cozylife.exe`。要让新终端也能找到命令，在 Windows 环境变量设置中将安装目录加入用户 `Path`。自定义目录用 `.\install.ps1 -InstallDir "$HOME\tools\cozylife\bin"`。如果本机执行策略阻止脚本运行，检查脚本后可执行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1`，该设置仅作用于本次进程，组织策略仍可能限制执行。默认安装目录无需管理员权限。
+
+运行 `bash ./install.sh --help` 或 `.\install.ps1 -Help` 查看参数。更新时，在同一安装目录重新运行脚本即可；Windows 下先退出正在运行的程序。账号配置仍保存在下文列出的路径。安装完成后，将后续示例中的平台文件名替换为 `cozylife` 或安装后的完整路径。请使用安装后的程序执行 `init`，这样保存的 `bin` 路径才会指向安装位置；已有账号仅在需要更新这个路径时才需重新执行 `init`。
+
+## 初始化账号
+
+在 CozyLife 应用的账号信息页面复制“身份验证码”，填入 `CL_AUTH_CODE`。过期后需要重新获取。执行 `init` 前，请把示例中的 `your_auth_code` 换成实际验证码。
+
+### Linux
+
+以下命令适用于 x86-64，其他架构请替换可执行文件名。
+
+```bash
+chmod +x ./linux-amd64_cli
 ./linux-amd64_cli version
-./linux-amd64_cli doctor
-```
-
-设置环境变量：
-
-```bash
-export CL_AUTH_CODE=your_auth_code
-export CL_OUTPUT=json
+export CL_AUTH_CODE='your_auth_code'
 export CL_LOCALE=zh
-```
-
-初始化 token：
-
-```bash
 ./linux-amd64_cli init
-```
-
-常用命令：
-
-```bash
+unset CL_AUTH_CODE
+./linux-amd64_cli doctor
 ./linux-amd64_cli device ls
-./linux-amd64_cli device get 685771977cb94c4e4093
-./linux-amd64_cli device set 685771977cb94c4e4093 '{"1":1}'
-./linux-amd64_cli device set-alias 685771977cb94c4e4093 switch_on_all
-./linux-amd64_cli device log 685771977cb94c4e4093 --dpid 1 --dpid 2
-./linux-amd64_cli doctor --output json
-./linux-amd64_cli mcp serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
-./linux-amd64_cli mcp localnet serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
 ```
 
-默认配置路径：
+### macOS
 
-```text
-~/.config/cli/config.json
-```
-
-## macOS
-
-进入 `dist/` 目录后运行：
+以下命令适用于 Apple Silicon。Intel Mac 请使用 `./darwin-amd64_cli`。
 
 ```bash
-./darwin-amd64_cli version
-./darwin-amd64_cli doctor
-```
-
-如果是 Apple Silicon，请改用 `./darwin-arm64_cli`。
-
-设置环境变量：
-
-```bash
-export CL_AUTH_CODE=your_auth_code
-export CL_OUTPUT=json
+chmod +x ./darwin-arm64_cli
+./darwin-arm64_cli version
+export CL_AUTH_CODE='your_auth_code'
 export CL_LOCALE=zh
+./darwin-arm64_cli init
+unset CL_AUTH_CODE
+./darwin-arm64_cli doctor
+./darwin-arm64_cli device ls
 ```
 
-初始化 token：
+### Windows PowerShell
 
-```bash
-./darwin-amd64_cli init
-```
-
-常用命令：
-
-```bash
-./darwin-amd64_cli device ls
-./darwin-amd64_cli device get 685771977cb94c4e4093
-./darwin-amd64_cli device set-alias 685771977cb94c4e4093 switch_on_all
-./darwin-amd64_cli doctor
-./darwin-amd64_cli mcp serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
-```
-
-默认配置路径：
-
-```text
-~/.config/cli/config.json
-```
-
-## Windows
-
-进入 `dist\` 目录后运行。
-
-PowerShell：
+以下命令适用于 x86-64，其他架构请替换可执行文件名。
 
 ```powershell
 .\windows-amd64_cli.exe version
-.\windows-amd64_cli.exe doctor
-```
-
-在 PowerShell 中设置环境变量：
-
-```powershell
 $env:CL_AUTH_CODE = "your_auth_code"
-$env:CL_OUTPUT = "json"
 $env:CL_LOCALE = "zh"
-```
-
-在命令提示符中设置环境变量：
-
-```bat
-set CL_AUTH_CODE=your_auth_code
-set CL_OUTPUT=json
-set CL_LOCALE=zh
-```
-
-初始化 token：
-
-```powershell
 .\windows-amd64_cli.exe init
+Remove-Item Env:CL_AUTH_CODE
+.\windows-amd64_cli.exe doctor
+.\windows-amd64_cli.exe device ls
 ```
 
-常用命令：
+在 Command Prompt（命令提示符）中，用 `set CL_AUTH_CODE=your_auth_code` 和 `set CL_LOCALE=zh` 设置变量。初始化后，用 `set CL_AUTH_CODE=` 清除验证码。
+
+`init` 成功后，配置中会保存账号凭据，`bin` 字段会记录当前可执行文件的绝对路径。后续命令直接使用这份凭据。初始化前也可以运行 `version` 和 `doctor`；如果缺少凭据，`doctor` 会提示。
+
+## 设备命令
+
+以下示例使用 Linux x86-64 文件，macOS 和 Windows 请替换为对应的可执行文件。将 `DEVICE_ID` 换成 `device ls` 返回的真实设备标识。
+
+列出设备和设备组、查询单个设备、读取属性历史记录：
+
+```bash
+./linux-amd64_cli device ls --page 1 --count 50 --output json
+./linux-amd64_cli device get DEVICE_ID --output json
+./linux-amd64_cli device log DEVICE_ID --dpid 1 --dpid 2 --page 1 --page-count 20
+```
+
+`device log` 至少需要一个 `--dpid`。查询多个属性时重复传入该参数，也可以设置 `--start-timestamp` 和 `--end-timestamp`。
+
+每个设备属性都有 Data Point Identifier（数据点标识符），含义、允许写入的值及读写权限随设备类型和产品型号而不同。执行控制命令前，请先核对这些定义。
+
+下面的 Bash 命令**会改变设备状态**。`{"1":1}` 仅用于展示语法，能否用它打开设备取决于设备的属性定义。使用 `switch_on_all` 前，也要确认设备支持它的预定义参数。
+
+```bash
+./linux-amd64_cli device set DEVICE_ID '{"1":1}'
+./linux-amd64_cli device set-alias DEVICE_ID switch_on_all
+```
+
+对象的键必须是数字字符串。Windows 命令行环境对引号的处理不同，上述 Bash 写法可能需要调整。在 PowerShell 中，如果设备支持操作别名，就可以省去对象的引号处理：
 
 ```powershell
-.\windows-amd64_cli.exe device ls
-.\windows-amd64_cli.exe device get 685771977cb94c4e4093
-.\windows-amd64_cli.exe device set-alias 685771977cb94c4e4093 switch_on_all
-.\windows-amd64_cli.exe doctor --output json
-.\windows-amd64_cli.exe mcp serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
+.\windows-amd64_cli.exe device set-alias DEVICE_ID switch_on_all
 ```
 
-默认配置路径：
+查询命令 `device ls`、`device get` 和 `device log` 支持设置超时与重试次数：
 
-```text
-~/.config/cli/config.json
+```bash
+./linux-amd64_cli device get DEVICE_ID --timeout 15s --retry 0
 ```
+
+`--retry` 设置额外尝试次数。要允许 `device set` 重试，需要显式传入 `--retry-write`。`device set-alias` 不支持这些重试参数。各命令支持的选项见 `--help`。
+
+## 配置与输出
+
+默认配置文件路径：
+
+- Linux 和 macOS：`~/.config/cli/config.json`
+- Windows：`%USERPROFILE%\.config\cli\config.json`，PowerShell 中可写为 `$HOME\.config\cli\config.json`
+
+如需使用其他配置文件，通过 `--config <path>` 指定。初始化、后续命令和服务都要使用同一路径：
+
+```bash
+./linux-amd64_cli --config ./cozylife-config.json init
+./linux-amd64_cli --config ./cozylife-config.json device ls
+```
+
+初始化这份配置前，需要重新设置 `CL_AUTH_CODE`。文件中包含账号凭据，请妥善保管。
+
+当前发布程序支持的全局参数：
+
+- `--config <path>`：指定配置文件。
+- `--output text|json`：选择文本或结构化输出。
+- `--verbose`：启用详细日志。
+- `--help`：查看用法。
+
+当前版本不支持 `--debug`，请用 `--verbose` 查看详细日志。
+
+环境变量：
+
+- `CL_AUTH_CODE`：供 `init` 使用的身份验证码。
+- `CL_OUTPUT`：`text` 或 `json`。
+- `CL_LOCALE`：`zh` 或 `en`，影响帮助文案和请求语言。
+- `CL_HTTP_TIMEOUT_SECONDS`：云端请求超时时间，单位为秒。
+- `CL_DEFAULT_PLATFORM`、`CL_DEFAULT_VERSION`：云端请求的平台和版本。
+- `CL_MCP_LISTEN`：两种服务模式的监听地址。
+- `CL_MCP_AUTH_TOKEN`：两种服务模式的客户端访问凭据。
+
+结构化输出成功时包含 `"result": 1` 和 `data`；失败时包含 `"result": 0` 和 `data.error`，进程以非零状态码退出。设备命令还可能返回 `meta`，记录错误码和尝试次数。
+
+脚本应先检查退出码，再解析输出，因为参数解析错误可能直接返回文本。
+
+## Model Context Protocol 服务
+
+兼容客户端需要调用 CozyLife 工具时，可以启动此服务。其他命令行操作无需后台服务。
+
+下面两种模式使用同一个端口，请选择其中一种启动。先将 `CL_MCP_AUTH_TOKEN` 设置为你自己的访问凭据。
+
+云端服务模式：
+
+```bash
+export CL_MCP_AUTH_TOKEN='replace-with-your-access-token'
+./linux-amd64_cli mcp serve --listen 127.0.0.1:8787
+```
+
+局域网模式：
+
+```bash
+export CL_MCP_AUTH_TOKEN='replace-with-your-access-token'
+./linux-amd64_cli mcp localnet serve --listen 127.0.0.1:8787
+```
+
+局域网模式提供设备发现、`cozylife_localnet_list` 工具和设备状态更新。请在设备所在的局域网运行服务。查询和控制设备可以使用本地连接，并在条件允许时回退到云端。账号设备列表和历史记录仍需访问云端。
+
+PowerShell 启动云端服务模式：
+
+```powershell
+$env:CL_MCP_AUTH_TOKEN = "replace-with-your-access-token"
+.\windows-amd64_cli.exe mcp serve --listen 127.0.0.1:8787
+```
+
+客户端配置：
+
+- 传输方式：Streamable Hypertext Transfer Protocol（可流式传输的超文本传输协议）。
+- 服务地址：`http://127.0.0.1:8787/mcp`。
+- 请求头：`Authorization: Bearer <your-access-token>`。
+- 旧版 Server-Sent Events（服务端事件推送）入口：`/sse` 和 `/sse/message`。
+
+客户端访问凭据与 `CL_AUTH_CODE`、本地保存的 CozyLife 账号凭据各自独立。启动服务时设置访问凭据，并让客户端发送相同的值。即使服务已启动，需要账号授权的云端设备操作仍需先执行 `init` 保存账号凭据。
+
+示例只监听本机。需要从其他机器访问时，使用 `--listen 0.0.0.0:8787`，并让客户端连接服务器的实际地址。如果 `--listen` 和 `CL_MCP_LISTEN` 都未设置，服务默认监听 `0.0.0.0:8787`。
+
+服务未内置 Transport Layer Security（传输层安全协议）。通过不可信网络访问时，需要使用支持加密的反向代理。
+
+在另一个 Bash 终端中设置相同的 `CL_MCP_AUTH_TOKEN`，然后查询工具列表：
+
+```bash
+export CL_MCP_AUTH_TOKEN='replace-with-your-access-token'
+curl --fail-with-body --silent --show-error \
+  http://127.0.0.1:8787/mcp \
+  -H "Authorization: Bearer $CL_MCP_AUTH_TOKEN" \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+云端服务模式返回 8 个工具：`cozylife_init`、`cozylife_doctor`、`cozylife_device_list`、`cozylife_device_get`、`cozylife_device_log`、`cozylife_device_set`、`cozylife_device_set_alias` 和 `cozylife_dpid_lookup`。
+
+未携带凭据或凭据错误时，服务返回状态码 `401`。按 `Ctrl+C` 停止前台运行的服务。
 
 ## 接入智能体和 Home Assistant
 
@@ -339,24 +424,17 @@ for block in response.content:
 2. 打开 **设置 → 设备与服务 → 添加集成**，搜索 **CozyLife**。填写 Home Assistant 能访问的 `/mcp` 地址和 `CL_MCP_AUTH_TOKEN` 的值，令牌前不用加 `Bearer `。扫描周期默认 30 秒，最短 5 秒。
 3. 在集成页面检查设备及其实体。两种服务模式的配置相同，集成要求 Model Context Protocol 版本 `2026-07-28`。Home Assistant 不会启动或管理该服务。
 
-## 命令速览
+## 帮助与常见问题
 
-顶层命令：
+```bash
+./linux-amd64_cli --help
+./linux-amd64_cli device get --help
+./linux-amd64_cli mcp localnet serve --help
+./linux-amd64_cli doctor --output json
+```
 
-- `init`
-- `doctor`
-- `version`
-- `device ls`
-- `device get <device-id>`
-- `device set <device-id> <json-payload>`
-- `device set-alias <device-id> <alias-key>`
-- `device log <device-id> --dpid <id>`
-- `mcp serve`
-- `mcp localnet serve`
-
-常用全局参数：
-
-- `--config <path>`
-- `--debug info|debug|trace`
-- `--output text|json`
-- `--verbose`
+- 缺少账号凭据：获取新的身份验证码，并使用相同配置路径执行 `init`。
+- 提示未知参数 `--debug`：移除该参数，当前发布程序支持 `--verbose`。
+- 服务提示缺少访问凭据：设置 `CL_MCP_AUTH_TOKEN`，或传入 `--auth-token <value>`。
+- 端口已占用：关闭另一个实例，或通过 `--listen` 指定其他端口。
+- 命令补全用法：查看 `completion bash --help`、`completion zsh --help`、`completion fish --help` 或 `completion powershell --help`。

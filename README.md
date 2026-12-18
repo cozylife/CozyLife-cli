@@ -1,182 +1,267 @@
-# CLI Binaries
+# CozyLife Command Line Interface
 
-[中文说明](./README.zh-CN.md)
+[简体中文](./README.zh-CN.md)
 
-This directory contains the compiled CLI binaries. Use the binary for your OS and architecture directly from this directory.
+This repository contains prebuilt CozyLife Command Line Interface executables for Linux, macOS, and Windows. Download the file for your system and run it directly. You do not need to install Go or build from source.
 
 [Connection setup](#agents-and-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
 
-## File Names
+## Features
 
-Artifacts use this naming pattern:
+- Exchange an identity verification code from the CozyLife app for an account token saved locally.
+- List your devices and device groups, check device information and state, and read property history.
+- Control devices with a JavaScript Object Notation (JSON) object or a predefined action alias.
+- Check configuration and cloud connectivity with `doctor`, and inspect build information with `version`.
+- Read results as text or use structured output in scripts.
+- Run a Model Context Protocol server to make these operations available to compatible clients. The optional `localnet` mode adds local network discovery and device state updates.
 
-```text
-<goos>-<goarch>_<binary>
-<goos>-<goarch>_<binary>.exe
-```
+The `device` commands use the CozyLife cloud service and require a saved account token. For local network discovery, run `mcp localnet serve`. Separate `device` commands continue to use the cloud while the server is running.
 
-Examples:
+## Choose an executable
 
-- `linux-amd64_cli`
-- `linux-arm64_cli`
-- `darwin-amd64_cli`
-- `darwin-arm64_cli`
-- `windows-amd64_cli.exe`
-- `windows-arm64_cli.exe`
+Run the commands from the directory containing the executables: `dist/` in a source checkout, or the root of this distribution repository.
 
-Choose the binary that matches your OS and CPU architecture. The examples below use `amd64`.
+- Linux, x86-64: `linux-amd64_cli`
+- Linux, ARM64: `linux-arm64_cli`
+- Linux, 32-bit x86: `linux-386_cli`
+- Linux, 32-bit ARM: `linux-arm_cli`
+- macOS, Intel: `darwin-amd64_cli`
+- macOS, Apple Silicon: `darwin-arm64_cli`
+- Windows, x86-64: `windows-amd64_cli.exe`
+- Windows, ARM64: `windows-arm64_cli.exe`
+- Windows, 32-bit x86: `windows-386_cli.exe`
 
-## Before You Start
+Choose the file for your operating system and processor architecture. Filenames use `<goos>-<goarch>_cli`, with an `.exe` suffix on Windows.
 
-How to get `CL_AUTH_CODE`:
+## Install with a script
 
-- Open the CozyLife App
-- Go to account information
-- Copy `Identity Verification Code`
-- This code is valid for 12 hours
+### One-line download and install
 
-Common environment variables:
+Install Git first, then run the command from a directory that does not already contain a `CozyLife-cli` folder. It downloads the distribution repository and runs the installer for your system.
 
-- `CL_AUTH_CODE` for `init`
-- `CL_OUTPUT` for `text` or `json`
-- `CL_LOCALE` for `en` or `zh`
-- `CL_HTTP_TIMEOUT_SECONDS`
-- `CL_DEFAULT_PLATFORM`
-- `CL_DEFAULT_VERSION`
-- `CL_MCP_LISTEN` for `mcp serve`
-- `CL_MCP_AUTH_TOKEN` for `mcp serve`
+**Publication prerequisite:** `install.sh` and `install.ps1` must be published to this repository's `main` branch before the online commands below will work. At the time of this documentation update, both scripts are local additions and their download addresses return `404`. Until they are published, use the local installation commands below with these files.
 
-## Linux
-
-Run from inside `dist/`:
+Linux and macOS (Bash):
 
 ```bash
+git clone --depth 1 https://github.com/cozylife/CozyLife-cli.git CozyLife-cli && bash ./CozyLife-cli/install.sh
+```
+
+Windows (Windows PowerShell 5.1 or PowerShell 7):
+
+```powershell
+git clone --depth 1 https://github.com/cozylife/CozyLife-cli.git CozyLife-cli; if ($LASTEXITCODE -eq 0) { powershell -NoProfile -ExecutionPolicy Bypass -File .\CozyLife-cli\install.ps1 }
+```
+
+After installation, follow the printed instructions to add the installation directory to `PATH`. Account initialization is described below.
+
+### Install from a local download
+
+Download [install.sh](./install.sh) (Linux/macOS) or [install.ps1](./install.ps1) (Windows) and the executable for your system into the same directory, or clone this repository. The scripts select the bundled executable automatically and run `version` before replacing an existing installation. They do not download files, initialize an account, start a service, or edit `PATH` or shell startup files.
+
+Linux and macOS (Bash):
+
+```bash
+bash ./install.sh && export PATH="$HOME/.local/bin:$PATH" && cozylife version
+```
+
+The default executable path is `~/.local/bin/cozylife`. To keep the command available in new terminals, add the printed `export PATH=...` line to `~/.bashrc` (Bash), `~/.bash_profile` (Bash login shells), or `~/.zshrc` (Zsh). For a custom directory, use `bash ./install.sh --install-dir "$HOME/tools/cozylife/bin"` and add that directory to `PATH`. Run without `sudo` for a user installation.
+
+Windows (Windows PowerShell 5.1 or PowerShell 7):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1; if ($LASTEXITCODE -eq 0) { $env:Path = "$env:LOCALAPPDATA\CozyLife\bin;$env:Path"; cozylife version }
+```
+
+The default executable path is `%LOCALAPPDATA%\CozyLife\bin\cozylife.exe`. Add its directory to your user `Path` in Windows Environment Variables for new terminals. For a custom directory, use `.\install.ps1 -InstallDir "$HOME\tools\cozylife\bin"`. If local execution policy blocks the script, review it and run `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1`; this applies to that process only, and organization policy may still prevent execution. Administrator access is not needed for the default directory.
+
+Use `bash ./install.sh --help` or `.\install.ps1 -Help` for options. Run the script again with the same installation directory to update the executable; on Windows, stop any running copy first. Account configuration stays at the paths documented below. After installation, replace the platform-specific executable in the following examples with `cozylife` (or its full installed path). Use that installed executable for `init` so the saved `bin` path points to the installation. Existing accounts only need `init` again if they need to update that saved path.
+
+## Initialize your account
+
+Open account information in the CozyLife app and copy the identity verification code into `CL_AUTH_CODE`. If the code has expired, get a new one. Replace `your_auth_code` before running `init`.
+
+### Linux
+
+For x86-64, run the commands below. For another architecture, replace the executable filename.
+
+```bash
+chmod +x ./linux-amd64_cli
 ./linux-amd64_cli version
-./linux-amd64_cli doctor
-```
-
-Set environment variables:
-
-```bash
-export CL_AUTH_CODE=your_auth_code
-export CL_OUTPUT=json
+export CL_AUTH_CODE='your_auth_code'
 export CL_LOCALE=en
-```
-
-Initialize token:
-
-```bash
 ./linux-amd64_cli init
-```
-
-Common commands:
-
-```bash
+unset CL_AUTH_CODE
+./linux-amd64_cli doctor
 ./linux-amd64_cli device ls
-./linux-amd64_cli device get 685771977cb94c4e4093
-./linux-amd64_cli device set 685771977cb94c4e4093 '{"1":1}'
-./linux-amd64_cli device set-alias 685771977cb94c4e4093 switch_on_all
-./linux-amd64_cli device log 685771977cb94c4e4093 --dpid 1 --dpid 2
-./linux-amd64_cli doctor --output json
-./linux-amd64_cli mcp serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
-./linux-amd64_cli mcp localnet serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
 ```
 
-Default config path:
+### macOS
 
-```text
-~/.config/cli/config.json
-```
-
-## macOS
-
-Run from inside `dist/`:
+For Apple Silicon, run the commands below. On an Intel Mac, use `./darwin-amd64_cli`.
 
 ```bash
-./darwin-amd64_cli version
-./darwin-amd64_cli doctor
-```
-
-If you use Apple Silicon, replace it with `./darwin-arm64_cli`.
-
-Set environment variables:
-
-```bash
-export CL_AUTH_CODE=your_auth_code
-export CL_OUTPUT=json
+chmod +x ./darwin-arm64_cli
+./darwin-arm64_cli version
+export CL_AUTH_CODE='your_auth_code'
 export CL_LOCALE=en
+./darwin-arm64_cli init
+unset CL_AUTH_CODE
+./darwin-arm64_cli doctor
+./darwin-arm64_cli device ls
 ```
 
-Initialize token:
+### Windows PowerShell
 
-```bash
-./darwin-amd64_cli init
-```
-
-Common commands:
-
-```bash
-./darwin-amd64_cli device ls
-./darwin-amd64_cli device get 685771977cb94c4e4093
-./darwin-amd64_cli device set-alias 685771977cb94c4e4093 switch_on_all
-./darwin-amd64_cli doctor
-./darwin-amd64_cli mcp serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
-```
-
-Default config path:
-
-```text
-~/.config/cli/config.json
-```
-
-## Windows
-
-Use the binary from inside `dist\`.
-
-PowerShell:
+For x86-64, run the commands below. For another architecture, replace the executable filename.
 
 ```powershell
 .\windows-amd64_cli.exe version
-.\windows-amd64_cli.exe doctor
-```
-
-Set environment variables in PowerShell:
-
-```powershell
 $env:CL_AUTH_CODE = "your_auth_code"
-$env:CL_OUTPUT = "json"
 $env:CL_LOCALE = "en"
-```
-
-Set environment variables in Command Prompt:
-
-```bat
-set CL_AUTH_CODE=your_auth_code
-set CL_OUTPUT=json
-set CL_LOCALE=en
-```
-
-Initialize token:
-
-```powershell
 .\windows-amd64_cli.exe init
+Remove-Item Env:CL_AUTH_CODE
+.\windows-amd64_cli.exe doctor
+.\windows-amd64_cli.exe device ls
 ```
 
-Common commands:
+In Command Prompt, set the variables with `set CL_AUTH_CODE=your_auth_code` and `set CL_LOCALE=en`. After initialization, clear the verification code with `set CL_AUTH_CODE=`.
+
+After a successful `init`, the configuration contains your account token and the current executable's absolute path in the `bin` field. Later commands reuse the token. You can run `version` and `doctor` before initialization too; `doctor` will report the missing token.
+
+## Device commands
+
+These examples use the Linux x86-64 executable. On macOS or Windows, replace it with the file for your system. Replace `DEVICE_ID` with a device identifier from `device ls`.
+
+List devices and groups, inspect one device, and read property history:
+
+```bash
+./linux-amd64_cli device ls --page 1 --count 50 --output json
+./linux-amd64_cli device get DEVICE_ID --output json
+./linux-amd64_cli device log DEVICE_ID --dpid 1 --dpid 2 --page 1 --page-count 20
+```
+
+Pass at least one `--dpid` to `device log`, repeating the flag to read multiple properties. You can also set `--start-timestamp` and `--end-timestamp`.
+
+Each property has a Data Point Identifier. Its meaning, writable values, and read/write permissions vary by device type and product model. Check these before sending a control command.
+
+The Bash commands below **change device state**. The payload `{"1":1}` illustrates the syntax; whether it turns a device on depends on the device's property definitions. Use `switch_on_all` only if the device supports its predefined payload.
+
+```bash
+./linux-amd64_cli device set DEVICE_ID '{"1":1}'
+./linux-amd64_cli device set-alias DEVICE_ID switch_on_all
+```
+
+Payload keys must be numeric strings. Windows shells handle quotes differently, so the Bash object syntax above may need adjustment. In PowerShell, an alias avoids object quoting if your device supports it:
 
 ```powershell
-.\windows-amd64_cli.exe device ls
-.\windows-amd64_cli.exe device get 685771977cb94c4e4093
-.\windows-amd64_cli.exe device set-alias 685771977cb94c4e4093 switch_on_all
-.\windows-amd64_cli.exe doctor --output json
-.\windows-amd64_cli.exe mcp serve --listen 0.0.0.0:8787 --auth-token your_bearer_token
+.\windows-amd64_cli.exe device set-alias DEVICE_ID switch_on_all
 ```
 
-Default config path:
+The read commands `device ls`, `device get`, and `device log` support timeout and retry options:
 
-```text
-~/.config/cli/config.json
+```bash
+./linux-amd64_cli device get DEVICE_ID --timeout 15s --retry 0
 ```
+
+`--retry` sets the number of additional attempts. To allow retries for `device set`, pass `--retry-write`. These retry flags are unavailable for `device set-alias`. Check each command's `--help` for its options.
+
+## Configuration and output
+
+Default configuration paths:
+
+- Linux and macOS: `~/.config/cli/config.json`
+- Windows: `%USERPROFILE%\.config\cli\config.json` (PowerShell: `$HOME\.config\cli\config.json`)
+
+To use another configuration file, pass `--config <path>`. Keep the path the same when initializing the account, running commands, or starting the server:
+
+```bash
+./linux-amd64_cli --config ./cozylife-config.json init
+./linux-amd64_cli --config ./cozylife-config.json device ls
+```
+
+Set `CL_AUTH_CODE` again before initializing this configuration. Keep the file private because it contains your account token.
+
+Supported global flags in this distribution:
+
+- `--config <path>`: select the configuration file.
+- `--output text|json`: select readable or structured output.
+- `--verbose`: enable verbose logs.
+- `--help`: show usage.
+
+This release does not support `--debug`. Use `--verbose` for detailed logs.
+
+Environment variables:
+
+- `CL_AUTH_CODE`: identity verification code for `init`.
+- `CL_OUTPUT`: `text` or `json`.
+- `CL_LOCALE`: `en` or `zh`, affecting help text and request language.
+- `CL_HTTP_TIMEOUT_SECONDS`: cloud request timeout in seconds.
+- `CL_DEFAULT_PLATFORM`, `CL_DEFAULT_VERSION`: cloud request platform and version.
+- `CL_MCP_LISTEN`: listen address for either server mode.
+- `CL_MCP_AUTH_TOKEN`: client access token for either server mode.
+
+Successful structured output contains `"result": 1` and a `data` field. On failure, the command returns `"result": 0` and `data.error`, then exits with a nonzero status. Device commands may also include `meta` with error codes and attempt information.
+
+Check the exit status before parsing the output: argument parsing errors can be plain text.
+
+## Model Context Protocol server
+
+Start this optional service when a compatible client needs to call CozyLife tools. Other command line operations do not need a background service.
+
+Both modes below use the same port, so start one at a time. Set `CL_MCP_AUTH_TOKEN` to your own access token before starting the server.
+
+Cloud service mode:
+
+```bash
+export CL_MCP_AUTH_TOKEN='replace-with-your-access-token'
+./linux-amd64_cli mcp serve --listen 127.0.0.1:8787
+```
+
+Local network mode:
+
+```bash
+export CL_MCP_AUTH_TOKEN='replace-with-your-access-token'
+./linux-amd64_cli mcp localnet serve --listen 127.0.0.1:8787
+```
+
+Local network mode adds device discovery, the `cozylife_localnet_list` tool, and state updates. Run the server on the same local network as the devices. Device queries and control commands can use a local connection, with cloud fallback where available. Account device lists and history still require cloud access.
+
+PowerShell example for cloud service mode:
+
+```powershell
+$env:CL_MCP_AUTH_TOKEN = "replace-with-your-access-token"
+.\windows-amd64_cli.exe mcp serve --listen 127.0.0.1:8787
+```
+
+Client configuration:
+
+- Transport: Streamable Hypertext Transfer Protocol.
+- Address: `http://127.0.0.1:8787/mcp`.
+- Request header: `Authorization: Bearer <your-access-token>`.
+- Legacy Server-Sent Events endpoints: `/sse` and `/sse/message`.
+
+The client access token is separate from `CL_AUTH_CODE` and the saved CozyLife account token. Set it when starting the server and configure clients to send the same value. Cloud device operations that require account authorization still need the credentials saved by `init`, even if the server has already started successfully.
+
+The examples listen only on the local machine. To connect from another machine, use `--listen 0.0.0.0:8787` and the server's actual address. If neither `--listen` nor `CL_MCP_LISTEN` is set, the server listens on `0.0.0.0:8787`.
+
+The server has no built-in Transport Layer Security. Use a reverse proxy with encryption for access over an untrusted network.
+
+In another Bash terminal, set `CL_MCP_AUTH_TOKEN` to the same value and check the tool list:
+
+```bash
+export CL_MCP_AUTH_TOKEN='replace-with-your-access-token'
+curl --fail-with-body --silent --show-error \
+  http://127.0.0.1:8787/mcp \
+  -H "Authorization: Bearer $CL_MCP_AUTH_TOKEN" \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+Cloud service mode returns eight tools: `cozylife_init`, `cozylife_doctor`, `cozylife_device_list`, `cozylife_device_get`, `cozylife_device_log`, `cozylife_device_set`, `cozylife_device_set_alias`, and `cozylife_dpid_lookup`.
+
+The server returns status `401` if credentials are missing or incorrect. Press `Ctrl+C` to stop the foreground server.
 
 ## Agents and Home Assistant
 
@@ -339,24 +424,17 @@ Check the `mcp_tool_result` block. A successful lookup has `is_error` set to `Fa
 2. Go to **Settings → Devices & services → Add integration** and search for **CozyLife**. Enter the `/mcp` address reachable from Home Assistant and the value of `CL_MCP_AUTH_TOKEN` without the `Bearer ` prefix. The scan interval defaults to 30 seconds with a minimum of 5 seconds.
 3. Check the devices and entities on the integration page. Both server modes use the same settings. The integration requires Model Context Protocol version `2026-07-28`. Home Assistant does not start or supervise the server.
 
-## Command Summary
+## Help and troubleshooting
 
-Top-level commands:
+```bash
+./linux-amd64_cli --help
+./linux-amd64_cli device get --help
+./linux-amd64_cli mcp localnet serve --help
+./linux-amd64_cli doctor --output json
+```
 
-- `init`
-- `doctor`
-- `version`
-- `device ls`
-- `device get <device-id>`
-- `device set <device-id> <json-payload>`
-- `device set-alias <device-id> <alias-key>`
-- `device log <device-id> --dpid <id>`
-- `mcp serve`
-- `mcp localnet serve`
-
-Useful global flags:
-
-- `--config <path>`
-- `--debug info|debug|trace`
-- `--output text|json`
-- `--verbose`
+- Missing account token: run `init` with a fresh verification code and the same configuration path.
+- Unknown `--debug` flag: remove it; this release supports `--verbose`.
+- Server refuses to start without an access token: set `CL_MCP_AUTH_TOKEN` or pass `--auth-token <value>`.
+- Port already in use: stop the other instance or choose another `--listen` port.
+- For shell completion, see `completion bash --help`, `completion zsh --help`, `completion fish --help`, or `completion powershell --help`.
