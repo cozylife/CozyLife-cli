@@ -4,7 +4,9 @@
 
 This repository contains prebuilt CozyLife Command Line Interface executables for Linux, macOS, and Windows. Download the file for your system and run it directly. You do not need to install Go or build from source.
 
-[Connection setup](#agents-and-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [ChatGPT on the web](#chatgpt-on-the-web) · [Google Gemini and other web apps](#google-gemini-and-other-web-apps) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
+[Connection setup](#agents-and-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
+
+**Web apps** · [ChatGPT on the web](#chatgpt-on-the-web) · [Google Gemini](#google-gemini) · [Claude.ai](#claudeai) · [Perplexity](#perplexity) · [Mistral Vibe Work](#mistral-vibe-work) · [Open WebUI](#open-webui)
 
 ## Features
 
@@ -390,7 +392,7 @@ To query or control devices in a chat, connect ChatGPT to the CozyLife Model Con
 
 4. Open [ChatGPT Plugins](https://chatgpt.com/plugins) and select **+ → Add custom MCP server**. Set **Name** to `CozyLife` and optionally enter `Manage and control CozyLife smart home devices` under **Description**. For **Connection**, choose **Tunnel** and select your tunnel or enter the same `tunnel_id`.
 5. Choose **No authentication** under [**Authentication**](https://developers.openai.com/api/docs/guides/custom-mcp-server) only for this private tunnel setup. The local [`tunnel-client` adds the authorization header](https://github.com/openai/tunnel-client/blob/v0.0.23/docs/configuration.md?plain=1#L867-L894) and CozyLife still checks the token. Read and acknowledge the warning, select **Create as a plugin**, review the discovered tools, and install the plugin.
-6. [Start a new chat](https://developers.openai.com/plugins/deploy/connect-chatgpt), type `@`, and select **CozyLife**. First ask it to look up the properties of model `0GaoKo`. Check the tool result for `pid` and `dpids`. Review the [data and permission notes](#agents-and-home-assistant) before listing devices. Confirm the device, supported properties, and target value before approving a change.
+6. [Start a new chat](https://developers.openai.com/plugins/deploy/connect-chatgpt), type `@`, and select **CozyLife**. First ask it to call `cozylife_dpid_lookup` for model `0GaoKo`. Check the tool result for `pid` and `dpids`. Review the [data and permission notes](#agents-and-home-assistant) before listing devices. Confirm the device, supported properties, and target value before approving a change.
 
 > @CozyLife List all my devices.
 >
@@ -417,13 +419,57 @@ flowchart TD
 
 ### Google Gemini and other web apps
 
-These options come from the [platform documentation](./docs/web-chat-references.md). For hosted services, use an encrypted endpoint the provider can reach and preserve the `/mcp` path. Enter a fixed token only in trusted credential settings. Keep it out of chats and addresses.
+[Start the CozyLife server](#model-context-protocol-server). The hosted platforms below need an encrypted endpoint they can reach, such as `https://mcp.example.com/mcp`. Replace the domain and keep the `/mcp` path. Configure your reverse proxy to forward the `Authorization` header and keep port `8787` off the public internet. Self-hosted Open WebUI can use a private network.
 
-- **[Google Gemini](https://support.google.com/gemini/answer/17209137?hl=en)** supports adding a server under **Settings → Connected Apps → Custom apps**. Select the app with `@` in chat. Write actions require manual confirmation. This feature is available in English to users aged 18 or older in the United States with a personal Google Account and History on. Work and school accounts are excluded. [Google documents OAuth client registration](https://developers.google.com/connected-apps/mcp/dev-mode/usage). Direct entry of a fixed CozyLife token is unconfirmed.
-- **[Claude.ai](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)** accepts a remote endpoint on port `443` under **Connectors → + Add → Add custom connector**. Set **Sign-in method** to **API key**, select **Authorization: Bearer** under **Send as**, and enter the raw `CL_MCP_AUTH_TOKEN` value.
-- **[Perplexity](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors)** supports **API Key** under **Plugins → Add custom → Add MCP connector → Remote**. The web form guide does not specify the header format. Test with the model lookup first.
-- **[Mistral Vibe Work](https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors)** supports **HTTP Bearer Token**. Admins can add a server under **Connectors → + Add Connector → Custom MCP Connector**.
-- **[Open WebUI](https://docs.openwebui.com/features/tools/mcp/)** can be self-hosted. An admin can use a private address reachable from the backend, select **Bearer**, and enter the raw token. Restrict access because everyone using this connection shares the token's permissions.
+**Test the connection** by asking the app to use CozyLife to call only `cozylife_dpid_lookup` with `{"pid":"0GaoKo"}`. Check the tool result for `pid` and `dpids`. This lookup leaves devices unchanged and does not verify account access. Review [data and permissions](#agents-and-home-assistant) before enabling device queries or controls.
+
+The fixed token is the value of `CL_MCP_AUTH_TOKEN`. Enter it only in trusted credential settings. Keep it out of chats and addresses. Everyone using that connection shares the account's permissions. See the [sources and local test results](./docs/web-chat-references.md).
+
+#### Google Gemini
+
+The [personal account option](https://support.google.com/gemini/answer/17209137?hl=en) is available in English to users aged 18 or older in the United States with History turned on. For work and school accounts, see the organization options below.
+
+**Check authentication first.** Google does not document a fixed Bearer token field in the web app. The steps below assume an endpoint that implements OAuth. Direct access with just `mcp serve` and an encrypted reverse proxy is unconfirmed. Do not enter `CL_MCP_AUTH_TOKEN` as the **Client secret**.
+
+1. Open [Gemini](https://gemini.google.com/) and go to **Settings → Connected Apps → Custom apps**. If **Connected Apps** is missing, look under **Personal Intelligence**.
+2. Enter the endpoint under **Add a custom app**. If the server does not support automatic client registration, expand **Advanced features → Show more** and enter the [registered OAuth client identifier and secret](https://developers.google.com/connected-apps/mcp/dev-mode/usage). Select **Next** and authorize access.
+3. Type `@` in a chat, select the app, and run the [model lookup](#google-gemini-and-other-web-apps). You can inspect requests and results in **Gemini Apps Developer Mode → Event Log**. Write actions require manual confirmation.
+
+For [Gemini Team](https://docs.cloud.google.com/gemini-enterprise/client/team/admin/custom-mcp-server), admins can configure OAuth 2.0 under **Library → Connectors → Add MCP Server**, verify access, then create the connection. In [Gemini Enterprise](https://docs.cloud.google.com/gemini/enterprise/docs/connectors/custom-mcp-server/set-up-custom-mcp-server), select **Custom MCP Server** under **Connected Data Stores → New data store** in the target app. After creation, reload tools under **Actions** and enable the model lookup.
+
+#### Claude.ai
+
+[Custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) normally connect from Anthropic's cloud over port `443` with encryption. Free accounts can add one custom connector. An owner adds connectors on Team and Enterprise. Enterprise also supports authorized custom roles.
+
+1. Go to **Connectors → Add → Add custom connector**. If the menu shows **Custom → Web**, select that option. Enter the endpoint and the name `CozyLife`, then select **Continue**.
+2. Check the [authentication options](https://claude.com/docs/connectors/custom/add-unlisted#authenticate-with-request-headers). If **API key** is available, choose **Authorization: Bearer** under **Send as** and enter only the raw `CL_MCP_AUTH_TOKEN`. If **API key** is missing, choose **No sign-in** and add `Authorization` under **Request headers** with the full value `Bearer <raw token>`, including the space.
+3. Select **Add**, then **Connect** if prompted. Enable **CozyLife** in the [chat's **+ → Connectors** menu](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities) and run the [model lookup](#google-gemini-and-other-web-apps). You can set device control tools to **Blocked** for the first test.
+
+#### Perplexity
+
+The [web form](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors) accepts a static **API Key**. The guide does not confirm whether the form sends `Authorization: Bearer <token>` as CozyLife requires. Use these steps to check compatibility.
+
+1. In the sidebar, open **Plugins → Add custom → Add MCP connector → Remote**. Enter `CozyLife` and the endpoint. Organization members need permission from an admin to add custom connectors.
+2. Under **Advanced**, set **Transport** to **Streamable HTTP** and **Authentication** to **API Key**. Enter the raw token. Review and acknowledge the warning, select **Add as plugin**, then **Connect** if prompted.
+3. Check that the connector shows **Connected** under **Plugins → Installed**. Select **CozyLife** from [**+ → Use a plugin** in a regular chat](https://www.perplexity.ai/help-center/en/articles/2026091802-troubleshooting-connectors) or type `/` and select it under **Plugins** in Perplexity Computer. Run the [model lookup](#google-gemini-and-other-web-apps) first. If you receive `401`, check the token and the authorization header forwarded by the proxy. Keep authentication enabled.
+4. Before enabling device controls, set those tools to [**Always ask**](https://www.perplexity.ai/changelog/computer-in-email-gpt-5-6-terra-luna-and-grok-4-6) on the connector details page and approve only the current action.
+
+#### Mistral Vibe Work
+
+[Adding a custom connector](https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors) requires an admin. The account owner is the default admin on Free and Pro.
+
+1. Open **Connectors → + Add Connector → Custom MCP Connector**. Set **Connector name** to `CozyLife` and **Server URL** to the encrypted endpoint with a valid certificate.
+2. Select **Connect**. Work detects the authentication method. Enter the raw token when prompted for **HTTP Bearer Token**.
+3. Review the tools under **Connectors → My Connectors → CozyLife → Functions**. Leave **Always allow** off for device controls to review each call. In the [Vibe web app](https://docs.mistral.ai/getting-started/quickstarts/vibe-work/first-task), select **Work** in the sidebar, request the [model lookup](#google-gemini-and-other-web-apps), and check the result.
+
+#### Open WebUI
+
+The [Open WebUI backend](https://docs.openwebui.com/features/tools/mcp/) connects to CozyLife. Use `http://127.0.0.1:8787/mcp` when both share a network namespace. If they run in separate containers, enter an address reachable from the backend.
+
+1. As an admin, open **Settings → Integrations → Tools**, select **+** beside **Connectors**, then choose **MCP (Streamable HTTP)**.
+2. Enter the endpoint. Set **Connection ID** to `cozylife`, **Auth** to **Bearer**, and **Key** to the raw token. Restrict **Access** to trusted users. Under **Advanced → Function Name Filter List**, enter only `cozylife_dpid_lookup` without the connection prefix.
+3. Select **Verify Connection → Save**. In a chat, enable the connection under **+ → Tools** and run the [model lookup](#google-gemini-and-other-web-apps).
+4. Tools can run immediately by default. For manual confirmation, an admin enables the experimental [**Tool Permissions**](https://docs.openwebui.com/features/tools/) option under **Settings → Features**. In the chat, choose **+ → Tool Permissions → Ask for approval**. Then add `cozylife_device_set` or `cozylife_device_set_alias` to the filter as needed.
 
 ### Hosted agents
 

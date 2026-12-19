@@ -4,7 +4,9 @@
 
 本仓库提供编译好的 CozyLife Command Line Interface（命令行工具），支持 Linux、macOS 和 Windows。下载适合系统的文件后即可运行，无需安装 Go 或编译源码。
 
-[接入前准备](#接入智能体和-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [ChatGPT 网页版](#chatgpt-网页版) · [Google Gemini 和其他网页版](#google-gemini-和其他网页版) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
+[接入前准备](#接入智能体和-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
+
+**网页版接入** · [ChatGPT 网页版](#chatgpt-网页版) · [Google Gemini](#google-gemini) · [Claude.ai](#claudeai) · [Perplexity](#perplexity) · [Mistral Vibe Work](#mistral-vibe-work) · [Open WebUI](#open-webui)
 
 ## 项目功能
 
@@ -390,7 +392,7 @@ enabled_tools = ["cozylife_dpid_lookup"]
 
 4. 打开 [ChatGPT Plugins](https://chatgpt.com/plugins)，点击 **+ → Add custom MCP server**。将 **Name** 填为 `CozyLife`，**Description** 可填 `CozyLife 智能家居设备管理与控制`。在 **Connection** 选择 **Tunnel**，选中上述隧道或输入同一个 `tunnel_id`。
 5. 仅在上述私有隧道配置中，将 [**Authentication**](https://developers.openai.com/api/docs/guides/custom-mcp-server) 设为 **No authentication**。本机的 [`tunnel-client` 会添加认证请求头](https://github.com/openai/tunnel-client/blob/v0.0.23/docs/configuration.md?plain=1#L867-L894)，CozyLife 仍会校验令牌。阅读并确认风险提示，点击 **Create as a plugin**，检查发现的工具后安装插件。
-6. [新建聊天](https://developers.openai.com/plugins/deploy/connect-chatgpt)，输入 `@` 并选择 **CozyLife**。先请求「查询型号 `0GaoKo` 的设备属性」，确认工具返回 `pid` 和 `dpids`。查询设备前请阅读[数据与权限说明](#接入智能体和-home-assistant)，控制前核对设备、支持的属性和目标值。
+6. [新建聊天](https://developers.openai.com/plugins/deploy/connect-chatgpt)，输入 `@` 并选择 **CozyLife**。先请它调用 `cozylife_dpid_lookup` 查询型号 `0GaoKo`，检查工具结果中的 `pid` 和 `dpids`。查询设备前请阅读[数据与权限说明](#接入智能体和-home-assistant)，控制前核对设备、支持的属性和目标值。
 
 > @CozyLife 列出我的所有设备。
 >
@@ -417,13 +419,57 @@ flowchart TD
 
 ### Google Gemini 和其他网页版
 
-以下根据[各平台官方文档](./docs/web-chat-references.md)整理。使用托管服务时，需提供平台能访问的加密地址并保留 `/mcp` 路径。固定令牌仅填写在受信任的凭据设置中，不要写进聊天或地址。
+先[启动 CozyLife 服务](#model-context-protocol-服务)。下列托管平台需要能访问你的加密服务地址，例如 `https://mcp.example.com/mcp`。请替换示例域名，保留 `/mcp` 路径。反向代理应转发 `Authorization` 请求头，端口 `8787` 不要直接对公网开放。自托管的 Open WebUI 可以走内网。
 
-- **[Google Gemini](https://support.google.com/gemini/answer/17209137?hl=en)** 支持在 **Settings → Connected Apps → Custom apps** 添加服务，连接后用 `@` 选择。写操作需手动确认。该入口限美国境内年满 18 岁、开启 History 的个人 Google 账号，仅支持英语。工作和学校账号不适用。[Google 开发文档](https://developers.google.com/connected-apps/mcp/dev-mode/usage)说明了 OAuth 客户端注册，未确认可直接填写 CozyLife 固定令牌。
-- **[Claude.ai](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)** 在 **Connectors → + Add → Add custom connector** 填写远程地址，使用加密连接和端口 `443`。在 **Sign-in method** 选择 **API key**，**Send as** 选择 **Authorization: Bearer**，只填 `CL_MCP_AUTH_TOKEN` 原值。
-- **[Perplexity](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors)** 在 **Plugins → Add custom → Add MCP connector → Remote** 添加服务。支持 **API Key**，网页表单文档未明确请求头格式，先用型号查询验证。
-- **[Mistral Vibe Work](https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors)** 管理员可在 **Connectors → + Add Connector → Custom MCP Connector** 添加服务，支持 **HTTP Bearer Token**。
-- **[Open WebUI](https://docs.openwebui.com/features/tools/mcp/)** 可自托管。管理员可使用后端能访问的内网地址，选择 **Bearer** 并填写令牌原值。使用该连接的人共享令牌权限，请限制访问范围。
+**首次验证**时，请在对话中指定 CozyLife，要求只调用 `cozylife_dpid_lookup`，参数为 `{"pid":"0GaoKo"}`。展开工具调用记录，核对返回的 `pid` 和 `dpids`。这项查询不操作设备，也无法验证账号授权。再按[数据与权限说明](#接入智能体和-home-assistant)决定是否启用设备查询和控制。
+
+固定令牌指 `CL_MCP_AUTH_TOKEN` 的值，只填在可信的凭据设置中，不要写进聊天或服务地址。所有使用该连接的人共享同一账号的权限。详见[官方资料和验证记录](./docs/web-chat-references.md)。
+
+#### Google Gemini
+
+[个人账号入口](https://support.google.com/gemini/answer/17209137?hl=en)限美国境内年满 18 岁、开启 History 的用户，仅支持英语。工作和学校账号请参考下方的组织产品说明。
+
+**先确认认证方式。** Google 未说明如何在网页端填写固定 Bearer 令牌。以下步骤适用于已部署 OAuth（委托授权）的服务。只有 `mcp serve` 和加密反向代理时，尚不能确认可以直连。不要将 `CL_MCP_AUTH_TOKEN` 当作 **Client secret**。
+
+1. 打开 [Gemini](https://gemini.google.com/)，进入 **Settings → Connected Apps → Custom apps**。找不到 **Connected Apps** 时，从 **Personal Intelligence** 进入。
+2. 在 **Add a custom app** 中填写服务地址。服务不支持自动注册客户端时，展开 **Advanced features → Show more**，填写预先注册的 [OAuth 客户端标识和密钥](https://developers.google.com/connected-apps/mcp/dev-mode/usage)。点击 **Next** 并按提示授权。
+3. 在聊天中输入 `@` 选择应用，执行[型号查询](#google-gemini-和其他网页版)。可在 **Gemini Apps Developer Mode → Event Log** 检查请求和结果。写操作需要手动确认。
+
+组织管理员可在 [Gemini Team](https://docs.cloud.google.com/gemini-enterprise/client/team/admin/custom-mcp-server) 的 **Library → Connectors → Add MCP Server** 配置 OAuth 2.0，验证后创建连接。[Gemini Enterprise](https://docs.cloud.google.com/gemini/enterprise/docs/connectors/custom-mcp-server/set-up-custom-mcp-server) 需在目标应用的 **Connected Data Stores → New data store** 选择 **Custom MCP Server**。创建后在 **Actions** 中刷新工具并启用型号查询。
+
+#### Claude.ai
+
+[自定义连接器](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)默认从 Anthropic 云端访问服务，使用加密端口 `443`。Free 账号限一个自定义连接器。Team 和 Enterprise 由组织所有者添加。Enterprise 也可授权指定角色添加。
+
+1. 在 **Connectors → Add → Add custom connector** 填写服务地址和名称 `CozyLife`，点击 **Continue**。如果菜单显示 **Custom → Web**，从这里进入。
+2. 根据[认证表单](https://claude.com/docs/connectors/custom/add-unlisted#authenticate-with-request-headers)选择填法。有 **API key** 时，将 **Send as** 设为 **Authorization: Bearer**，只填 `CL_MCP_AUTH_TOKEN` 原值。没有该选项时，选择 **No sign-in**，在 **Request headers** 中添加 `Authorization`，值填 `Bearer <令牌原值>`，保留中间的空格。
+3. 点击 **Add**，若显示 **Connect** 再点击连接。在[聊天的 **+ → Connectors**](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities) 中启用 **CozyLife** 并执行[型号查询](#google-gemini-和其他网页版)。首次测试可将设备控制工具设为 **Blocked**。
+
+#### Perplexity
+
+[网页端](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors)支持静态 **API Key**，官方未明确网页表单是否按 CozyLife 要求发送 `Authorization: Bearer <令牌>`。以下步骤用于验证兼容性。
+
+1. 在侧栏打开 **Plugins → Add custom → Add MCP connector → Remote**，填写名称 `CozyLife` 和服务地址。组织成员需要管理员允许添加自定义连接器。
+2. 在 **Advanced** 中将 **Transport** 设为 **Streamable HTTP**，**Authentication** 设为 **API Key**，填入令牌原值。阅读并确认风险提示，点击 **Add as plugin**。如有 **Connect** 按钮，点击完成连接。
+3. 在 **Plugins → Installed** 确认连接器显示 **Connected**。通过[普通聊天的 **+ → Use a plugin**](https://www.perplexity.ai/help-center/en/articles/2026091802-troubleshooting-connectors) 选择 **CozyLife**，在 Perplexity Computer 中可输入 `/` 后从 **Plugins** 选择。先执行[型号查询](#google-gemini-和其他网页版)。若返回 `401`，检查令牌和代理转发的认证请求头，不要关闭认证。
+4. 启用设备控制前，在连接器详情中将控制工具设为 [**Always ask**](https://www.perplexity.ai/changelog/computer-in-email-gpt-5-6-terra-luna-and-grok-4-6)，每次只批准当前操作。
+
+#### Mistral Vibe Work
+
+[添加自定义连接器](https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors)需要管理员权限。Free 和 Pro 的账号所有者默认是管理员。
+
+1. 打开 **Connectors → + Add Connector → Custom MCP Connector**。将 **Connector name** 设为 `CozyLife`，在 **Server URL** 填写带有效证书的服务地址。
+2. 点击 **Connect**。平台会自动识别认证方式，提示 **HTTP Bearer Token** 时填入令牌原值。
+3. 进入 **Connectors → My Connectors → CozyLife → Functions** 检查工具。设备控制工具的 **Always allow** 保持关闭，以便逐次确认。在 [Vibe 网页版](https://docs.mistral.ai/getting-started/quickstarts/vibe-work/first-task)侧栏选择 **Work**，发起[型号查询](#google-gemini-和其他网页版)并检查调用结果。
+
+#### Open WebUI
+
+[Open WebUI 后端](https://docs.openwebui.com/features/tools/mcp/)负责连接服务。与 CozyLife 服务共用网络环境时，可用 `http://127.0.0.1:8787/mcp`。若分属不同容器，请使用后端能访问的服务地址。
+
+1. 管理员进入 **Settings → Integrations → Tools**，点击 **Connectors** 旁的 **+**，选择 **MCP (Streamable HTTP)**。
+2. 填入服务地址，将 **Connection ID** 设为 `cozylife`，**Auth** 选 **Bearer**，**Key** 填令牌原值。限制 **Access** 的范围。在 **Advanced → Function Name Filter List** 只填 `cozylife_dpid_lookup`，无需添加连接名前缀。
+3. 点击 **Verify Connection → Save**。在聊天中通过 **+ → Tools** 启用该连接并执行[型号查询](#google-gemini-和其他网页版)。
+4. 默认情况下工具可直接执行。若需要逐次确认，管理员先在 **Settings → Features** 启用实验功能 [**Tool Permissions**](https://docs.openwebui.com/features/tools/)，用户再在聊天中选择 **+ → Tool Permissions → Ask for approval**。确认后按需在筛选列表中添加 `cozylife_device_set` 或 `cozylife_device_set_alias`。
 
 ### 云端智能体
 
