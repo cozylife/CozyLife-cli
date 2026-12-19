@@ -1,0 +1,9 @@
+%% Proposed authorization and device control for a multi-user CozyLife service.
+flowchart TD
+    Chat["ChatGPT"] <-->|User authorization| Auth["🔐 Laravel Passport"]
+    Chat -->|User access token| Server["CozyLife Model Context Protocol Server"]
+    Server -->|Authorized device command| Cloud["CozyLife Application Programming Interface"]
+    Cloud --> Transport["Transmission Control Protocol Server"]
+    Transport --> Device["CozyLife device"]
+    classDef service fill:#e7f1ff,stroke:#24548e,color:#102a43
+    class Chat,Auth,Server,Cloud,Transport,Device service

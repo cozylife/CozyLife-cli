@@ -4,7 +4,7 @@
 
 Este repositorio contiene los ejecutables de CozyLife Command Line Interface para Linux, macOS y Windows. Descarga el archivo que corresponda a tu sistema y ejecútalo directamente. No necesitas instalar Go ni compilar el código fuente.
 
-[Configuración de la conexión](#agentes-y-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
+[Configuración de la conexión](#agentes-y-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [ChatGPT en la web](#chatgpt-en-la-web) · [Google Gemini y otras aplicaciones web](#google-gemini-y-otras-aplicaciones-web) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
 
 ## Funciones
 
@@ -359,6 +359,71 @@ enabled_tools = ["cozylife_dpid_lookup"]
 Ejecuta `codex mcp get cozylife` para comprobar la configuración. Inicia una sesión nueva de Codex, revisa las herramientas con `/mcp` y consulta el modelo de dispositivo. La lista `enabled_tools` solo se aplica a esta conexión.
 
 **Ejecución directa de comandos locales.** Si ejecutaste `init` con el programa instalado, también puedes iniciar Codex en este repositorio e invocar la [habilidad de control de dispositivos](./.agents/skills/cozylife-device-cli-binary/SKILL.md) con `$cozylife-device-cli-binary`. Esta habilidad lee el campo `bin` de `~/.config/cli/config.json` y ejecuta los comandos de dispositivo sin necesidad de un servidor. Para usarla en otros proyectos, copia todo el directorio `.agents/skills/cozylife-device-cli-binary` en `~/.agents/skills/`, tal como se indica en la [guía de habilidades de Codex](https://developers.openai.com/codex/skills/).
+
+### ChatGPT en la web
+
+Para consultar o controlar dispositivos desde un chat, conecta ChatGPT al servidor de Model Context Protocol de CozyLife. Instalar la habilidad local de este repositorio por sí sola no conecta ChatGPT con tus dispositivos.
+
+[OpenAI confirma el acceso de lectura y escritura](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) en los espacios de trabajo Business, Enterprise y Edu. En Business solo los administradores y propietarios pueden crear conexiones. En Enterprise y Edu los administradores también pueden autorizar a miembros concretos. La página actual de Plugins no requiere activar primero el modo de desarrollador.
+
+#### Prueba con una sola cuenta mediante Secure MCP Tunnel
+
+**Mantén la conexión privada.** El cliente del túnel envía un token Bearer fijo a CozyLife. Quien pueda usar esta conexión tendrá los permisos de la misma cuenta de CozyLife. Restringe el acceso al túnel y al complemento. No compartas ni publiques este complemento.
+
+1. En un servidor Linux x86-64, [inicializa la cuenta](#inicialización-de-la-cuenta). Sigue las [instrucciones del servidor](#servidor-de-model-context-protocol) para asignar un token independiente a `CL_MCP_AUTH_TOKEN`. Ejecuta `./linux-amd64_cli mcp serve --listen 127.0.0.1:8787` y déjalo en ejecución. No expongas el puerto `8787` a Internet.
+2. Instala `tunnel-client` siguiendo la [guía de Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). Crea un túnel en [OpenAI Platform](https://platform.openai.com/settings/organization/tunnels) y asócialo al espacio de trabajo de ChatGPT. Para crearlo necesitas **Tunnels Read + Manage**. Para seleccionarlo y ejecutarlo necesitas **Tunnels Read + Use**.
+3. Abre otra terminal de Bash en el mismo servidor. Cuando se te solicite, introduce el identificador del túnel, la [clave de ejecución de OpenAI](https://platform.openai.com/settings/organization/api-keys) y el token del paso 1 sin prefijo. Deja abierta esta terminal.
+
+   ```bash
+   read -rp 'OpenAI tunnel_id: ' CONTROL_PLANE_TUNNEL_ID
+   read -rsp 'OpenAI runtime key: ' CONTROL_PLANE_API_KEY && echo
+   read -rsp 'CozyLife CL_MCP_AUTH_TOKEN: ' CL_MCP_AUTH_TOKEN && echo
+   export CONTROL_PLANE_TUNNEL_ID CONTROL_PLANE_API_KEY
+   export MCP_SERVER_URL='http://127.0.0.1:8787/mcp'
+   export MCP_OAUTH_DISCOVERY=disabled
+   export CL_MCP_AUTH_HEADER="Bearer ${CL_MCP_AUTH_TOKEN:?}"
+   export MCP_EXTRA_HEADERS='Authorization: env:CL_MCP_AUTH_HEADER'
+   tunnel-client doctor --explain && tunnel-client run
+   ```
+
+   La prueba local se hizo con `tunnel-client` 0.0.23. La comprobación de conectividad de `doctor` puede indicar `PASS` incluso si recibe un código `401`. Verifica la conexión de ChatGPT con la llamada a la herramienta del paso 6.
+
+4. Abre [ChatGPT Plugins](https://chatgpt.com/plugins) y selecciona **+ → Add custom MCP server**. En **Name**, escribe `CozyLife`. En **Description**, puedes escribir `Gestión y control de dispositivos domésticos inteligentes de CozyLife`. En **Connection**, elige **Tunnel** y selecciona el túnel o introduce el mismo `tunnel_id`.
+5. En [**Authentication**](https://developers.openai.com/api/docs/guides/custom-mcp-server), elige **No authentication** solo para esta configuración de túnel privado. El [cliente local `tunnel-client` añade la cabecera de autorización](https://github.com/openai/tunnel-client/blob/v0.0.23/docs/configuration.md?plain=1#L867-L894) y CozyLife sigue comprobando el token. Lee y acepta la advertencia de riesgo, selecciona **Create as a plugin**, revisa las herramientas detectadas e instala el complemento.
+6. [Inicia un nuevo chat](https://developers.openai.com/plugins/deploy/connect-chatgpt), escribe `@` y selecciona **CozyLife**. Pide primero las propiedades del modelo `0GaoKo` y comprueba que la herramienta devuelva `pid` y `dpids`. Lee las [indicaciones sobre datos y permisos](#agentes-y-home-assistant) antes de consultar los dispositivos. Antes de aprobar un cambio, confirma el dispositivo, las propiedades compatibles y el valor deseado.
+
+> @CozyLife Enumera todos mis dispositivos.
+>
+> @CozyLife ¿Qué dispositivos están desconectados?
+>
+> @CozyLife Enciende la luz del salón.
+>
+> @CozyLife Ajusta el brillo de la luz del dormitorio al 50 %.
+
+#### Propuesta de despliegue para varios usuarios
+
+Para varios usuarios, introduce en **Connection** la dirección de tu servicio mediante Hypertext Transfer Protocol Secure (por ejemplo, `https://mcp.example.com/mcp`) y selecciona **OAuth**. La herramienta de línea de comandos actual comprueba un token fijo. Un proxy inverso con cifrado por sí solo no permite autorizar a cada usuario. La propuesta siguiente requiere implementar el [flujo de OAuth 2.1 que exige OpenAI](https://developers.openai.com/plugins/build/auth) y comprobar los permisos de cada usuario sobre sus dispositivos. Puedes evaluar [Laravel Passport](https://laravel.com/php/docs/passport) como servidor de autorización.
+
+```mermaid
+flowchart TD
+    Chat["ChatGPT"] <-->|User authorization| Auth["🔐 Laravel Passport"]
+    Chat -->|User access token| Server["CozyLife Model Context Protocol Server"]
+    Server -->|Authorized device command| Cloud["CozyLife Application Programming Interface"]
+    Cloud --> Transport["Transmission Control Protocol Server"]
+    Transport --> Device["CozyLife device"]
+    classDef service fill:#e7f1ff,stroke:#24548e,color:#102a43
+    class Chat,Auth,Server,Cloud,Transport,Device service
+```
+
+### Google Gemini y otras aplicaciones web
+
+Estas opciones se basan en la [documentación de las plataformas](./docs/web-chat-references.md). Para servicios alojados en la nube, usa una dirección cifrada accesible desde la plataforma y conserva la ruta `/mcp`. Introduce el token fijo solo en formularios de credenciales de confianza. No lo incluyas en el chat ni en la dirección.
+
+- **[Google Gemini](https://support.google.com/gemini/answer/17209137?hl=en)** permite añadir un servidor en **Settings → Connected Apps → Custom apps**. Selecciona la aplicación con `@` en el chat. Las acciones de escritura requieren confirmación manual. Esta opción solo está disponible en inglés para personas de 18 años o más en Estados Unidos que usen una cuenta personal de Google con History activado. Las cuentas de trabajo y de centros educativos quedan excluidas. [Google documenta el registro de clientes OAuth](https://developers.google.com/connected-apps/mcp/dev-mode/usage). No se ha confirmado que se pueda introducir directamente un token fijo de CozyLife.
+- **[Claude.ai](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)** permite añadir la dirección remota en el puerto `443` desde **Connectors → + Add → Add custom connector**. En **Sign-in method**, selecciona **API key**. En **Send as**, elige **Authorization: Bearer** e introduce el valor de `CL_MCP_AUTH_TOKEN` sin prefijo.
+- **[Perplexity](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors)** admite **API Key** en **Plugins → Add custom → Add MCP connector → Remote**. La guía del formulario web no especifica el formato de la cabecera. Prueba primero con la consulta de modelo.
+- **[Mistral Vibe Work](https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors)** admite **HTTP Bearer Token**. Los administradores pueden añadir un servidor en **Connectors → + Add Connector → Custom MCP Connector**.
+- **[Open WebUI](https://docs.openwebui.com/features/tools/mcp/)** permite el alojamiento propio. Un administrador puede usar una dirección privada accesible desde el servidor de Open WebUI, seleccionar **Bearer** e introducir el token sin prefijo. Restringe el acceso, ya que todos los usuarios de la conexión comparten los permisos del token.
 
 ### Agentes alojados en la nube
 

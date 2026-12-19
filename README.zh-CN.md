@@ -4,7 +4,7 @@
 
 本仓库提供编译好的 CozyLife Command Line Interface（命令行工具），支持 Linux、macOS 和 Windows。下载适合系统的文件后即可运行，无需安装 Go 或编译源码。
 
-[接入前准备](#接入智能体和-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
+[接入前准备](#接入智能体和-home-assistant) · [Hermes Agent](#hermes-agent) · [OpenClaw](#openclaw) · [n8n](#n8n) · [Claude Code](#claude-code) · [Codex](#codex) · [ChatGPT 网页版](#chatgpt-网页版) · [Google Gemini 和其他网页版](#google-gemini-和其他网页版) · [OpenAI Responses API](#openai-responses-api) · [Claude Messages API](#claude-messages-api) · [Home Assistant](#home-assistant)
 
 ## 项目功能
 
@@ -359,6 +359,71 @@ enabled_tools = ["cozylife_dpid_lookup"]
 运行 `codex mcp get cozylife` 核对配置。新建 Codex 会话，用 `/mcp` 检查工具列表，再执行型号查询。`enabled_tools` 只限制通过这条连接提供的工具。
 
 如果要**直接运行本机命令**，先用安装后的程序执行 `init`，再在本仓库启动 Codex，通过 `$cozylife-device-cli-binary` 调用[设备操作 Skill（技能）](./.agents/skills/cozylife-device-cli-binary/SKILL.md)。它读取 `~/.config/cli/config.json` 中的 `bin`，直接执行设备命令，无需启动服务。要在其他项目中使用，按 [Codex 技能说明](https://developers.openai.com/codex/skills/) 将整个 `.agents/skills/cozylife-device-cli-binary` 目录复制到 `~/.agents/skills/`。
+
+### ChatGPT 网页版
+
+要在聊天中查询或控制设备，先让 ChatGPT 连上 CozyLife 的 Model Context Protocol（模型上下文协议）服务。只安装本仓库的本地技能无法建立这条连接。
+
+[OpenAI 的权限说明](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)列出了支持完整读写功能的 Business、Enterprise 和 Edu 工作区。Business 仅管理员和所有者可创建连接，Enterprise 和 Edu 还可授权指定成员。新版 Plugins 页面无需预先开启 Developer Mode（开发者模式）。
+
+#### 用 Secure MCP Tunnel 进行单账号测试
+
+**仅限自己使用。** 下面的配置让隧道客户端代为发送固定的 Bearer 令牌。能调用这条连接的人都能使用同一个 CozyLife 账号的权限。请限制隧道和插件的访问范围，不要共享或发布此插件。
+
+1. 在 Linux x86-64 服务器上[初始化账号](#初始化账号)，按[服务启动说明](#model-context-protocol-服务)设置独立的 `CL_MCP_AUTH_TOKEN`，运行 `./linux-amd64_cli mcp serve --listen 127.0.0.1:8787` 并保持运行。不要将端口 `8787` 开放到公网。
+2. 按 [Secure MCP Tunnel（安全隧道）指南](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)安装 `tunnel-client`。在 [OpenAI Platform](https://platform.openai.com/settings/organization/tunnels) 创建隧道并关联目标 ChatGPT 工作区。创建需要 **Tunnels Read + Manage**，选择和运行需要 **Tunnels Read + Use**。
+3. 在同一台服务器另开 Bash 终端，依次输入隧道标识、[OpenAI 运行密钥](https://platform.openai.com/settings/organization/api-keys)和第一步设置的令牌原值。保持此终端运行。
+
+   ```bash
+   read -rp 'OpenAI tunnel_id: ' CONTROL_PLANE_TUNNEL_ID
+   read -rsp 'OpenAI runtime key: ' CONTROL_PLANE_API_KEY && echo
+   read -rsp 'CozyLife CL_MCP_AUTH_TOKEN: ' CL_MCP_AUTH_TOKEN && echo
+   export CONTROL_PLANE_TUNNEL_ID CONTROL_PLANE_API_KEY
+   export MCP_SERVER_URL='http://127.0.0.1:8787/mcp'
+   export MCP_OAUTH_DISCOVERY=disabled
+   export CL_MCP_AUTH_HEADER="Bearer ${CL_MCP_AUTH_TOKEN:?}"
+   export MCP_EXTRA_HEADERS='Authorization: env:CL_MCP_AUTH_HEADER'
+   tunnel-client doctor --explain && tunnel-client run
+   ```
+
+   本地测试使用 `tunnel-client` 0.0.23。`doctor` 的连通性检查收到 `401` 时也可能显示 `PASS`。请以第 6 步的工具调用结果确认 ChatGPT 连接成功。
+
+4. 打开 [ChatGPT Plugins](https://chatgpt.com/plugins)，点击 **+ → Add custom MCP server**。将 **Name** 填为 `CozyLife`，**Description** 可填 `CozyLife 智能家居设备管理与控制`。在 **Connection** 选择 **Tunnel**，选中上述隧道或输入同一个 `tunnel_id`。
+5. 仅在上述私有隧道配置中，将 [**Authentication**](https://developers.openai.com/api/docs/guides/custom-mcp-server) 设为 **No authentication**。本机的 [`tunnel-client` 会添加认证请求头](https://github.com/openai/tunnel-client/blob/v0.0.23/docs/configuration.md?plain=1#L867-L894)，CozyLife 仍会校验令牌。阅读并确认风险提示，点击 **Create as a plugin**，检查发现的工具后安装插件。
+6. [新建聊天](https://developers.openai.com/plugins/deploy/connect-chatgpt)，输入 `@` 并选择 **CozyLife**。先请求「查询型号 `0GaoKo` 的设备属性」，确认工具返回 `pid` 和 `dpids`。查询设备前请阅读[数据与权限说明](#接入智能体和-home-assistant)，控制前核对设备、支持的属性和目标值。
+
+> @CozyLife 列出我的所有设备。
+>
+> @CozyLife 检查哪些设备离线了。
+>
+> @CozyLife 打开客厅灯。
+>
+> @CozyLife 将卧室灯亮度调整到 50%。
+
+#### 多用户部署建议
+
+面向多个用户时，可在 **Connection** 填写实际部署的 Hypertext Transfer Protocol Secure（安全超文本传输协议）地址，例如 `https://mcp.example.com/mcp`，并选择 **OAuth**（委托授权）。当前命令行工具只校验固定令牌。仅用反向代理加密连接，无法区分用户。下图是拟议方案，需要另行实现 [OpenAI 要求的 OAuth 2.1 授权流程](https://developers.openai.com/plugins/build/auth)，并校验每位用户的设备权限。可评估用 [Laravel Passport](https://laravel.com/php/docs/passport) 提供授权服务。
+
+```mermaid
+flowchart TD
+    Chat["ChatGPT"] <-->|User authorization| Auth["🔐 Laravel Passport"]
+    Chat -->|User access token| Server["CozyLife Model Context Protocol Server"]
+    Server -->|Authorized device command| Cloud["CozyLife Application Programming Interface"]
+    Cloud --> Transport["Transmission Control Protocol Server"]
+    Transport --> Device["CozyLife device"]
+    classDef service fill:#e7f1ff,stroke:#24548e,color:#102a43
+    class Chat,Auth,Server,Cloud,Transport,Device service
+```
+
+### Google Gemini 和其他网页版
+
+以下根据[各平台官方文档](./docs/web-chat-references.md)整理。使用托管服务时，需提供平台能访问的加密地址并保留 `/mcp` 路径。固定令牌仅填写在受信任的凭据设置中，不要写进聊天或地址。
+
+- **[Google Gemini](https://support.google.com/gemini/answer/17209137?hl=en)** 支持在 **Settings → Connected Apps → Custom apps** 添加服务，连接后用 `@` 选择。写操作需手动确认。该入口限美国境内年满 18 岁、开启 History 的个人 Google 账号，仅支持英语。工作和学校账号不适用。[Google 开发文档](https://developers.google.com/connected-apps/mcp/dev-mode/usage)说明了 OAuth 客户端注册，未确认可直接填写 CozyLife 固定令牌。
+- **[Claude.ai](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)** 在 **Connectors → + Add → Add custom connector** 填写远程地址，使用加密连接和端口 `443`。在 **Sign-in method** 选择 **API key**，**Send as** 选择 **Authorization: Bearer**，只填 `CL_MCP_AUTH_TOKEN` 原值。
+- **[Perplexity](https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors)** 在 **Plugins → Add custom → Add MCP connector → Remote** 添加服务。支持 **API Key**，网页表单文档未明确请求头格式，先用型号查询验证。
+- **[Mistral Vibe Work](https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors)** 管理员可在 **Connectors → + Add Connector → Custom MCP Connector** 添加服务，支持 **HTTP Bearer Token**。
+- **[Open WebUI](https://docs.openwebui.com/features/tools/mcp/)** 可自托管。管理员可使用后端能访问的内网地址，选择 **Bearer** 并填写令牌原值。使用该连接的人共享令牌权限，请限制访问范围。
 
 ### 云端智能体
 
